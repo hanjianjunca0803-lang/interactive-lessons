@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>金星为何时晨时昏？</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1422;color:#eef3fc;font:16px/1.5 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1400px;margin:auto;padding:clamp(14px,3vw,36px)}header{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}h1{font-size:clamp(29px,4.5vw,51px);margin:0;line-height:1.12}h2{margin:0;font-size:21px}p{margin:5px 0 0;color:#b7c5d9}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel,.controls{background:#131f31;border:1px solid #34445b;border-radius:16px;padding:clamp(12px,2vw,22px);min-width:0}.head{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}.tag,small{color:#a9bcd4}.metric{color:#ffd69a;font-weight:700;font-variant-numeric:tabular-nums}.orbit,.sky{width:100%;display:block}.orbit{max-height:390px}.sky{margin:auto;max-height:390px;background:#101a29;border-radius:12px}.skies{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:8px}.skies h3{font-size:16px;margin:5px 0;text-align:center}.skies p{text-align:center;font-size:.89rem;min-height:1.5em}.orbital-text{fill:#e5edfa;font-size:15px;paint-order:stroke;stroke:#131f31;stroke-width:4;stroke-linejoin:round}.legend{display:flex;justify-content:center;flex-wrap:wrap;gap:5px 14px;color:#c8d5e6;font-size:.88rem}.swatch{font-weight:900}.sun{color:#ffc867}.venus{color:#ffe6bb}.earth{color:#74ceff}.controls{margin-top:14px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.row+.row{margin-top:9px}button{font:inherit;color:inherit;background:#1b2d45;border:1px solid #506680;padding:5px 11px;border-radius:8px;cursor:pointer}button:hover,button[aria-pressed=true]{background:#344e6c}button:focus-visible,input:focus-visible{outline:2px solid #ffd69a;outline-offset:2px}#play{background:#ffcf89;color:#222536;border-color:transparent;min-width:5em;font-weight:700}input{flex:1;min-width:100px;accent-color:#ffcf89}output{font-variant-numeric:tabular-nums;min-width:6em;text-align:right}.explain{margin-top:10px;min-height:3em;color:#eef3fc}.foot{font-size:.83rem;margin-top:10px}@media(max-width:760px){.grid{grid-template-columns:1fr}.orbit{max-height:320px}.sky{max-height:285px}}
+html.capture,html.capture body{overflow:hidden}.capture .controls{display:none}.capture .panel{padding:14px}.capture header{margin-bottom:12px}.capture main{max-width:none;padding:clamp(10px,2vw,28px)}.capture .orbit{height:42vh;max-height:none}.capture .sky{width:min(100%,32.87vh);height:42vh;max-height:none}
+</style>
+<main>
+<header><div><h1>金星为何时晨时昏？</h1><p>跟着金星绕太阳走，看它何时先升起、何时后落下。</p></div><div class="metric" id="state"></div></header>
+<div class="grid">
+<section class="panel">
+<div class="head"><h2>太阳系俯视图</h2><small>从北侧看 · 逆时针 ↺</small></div>
+<svg class="orbit" viewBox="0 0 440 350" role="img" aria-label="地球和金星的轨道、从地球出发的视线和距角">
+<circle cx="220" cy="175" r="136" fill="none" stroke="#416280"/>
+<circle cx="220" cy="175" r="98.328" fill="none" stroke="#79654e"/>
+<line id="sunRay" x2="220" y2="175" stroke="#ffc867" stroke-width="2"/>
+<line id="venusRay" stroke="#ffe6bb" stroke-width="2" stroke-dasharray="5 4"/>
+<path id="angle" fill="none" stroke="#ffcf89" stroke-width="3"/>
+<circle cx="220" cy="175" r="12" fill="#ffc867"/>
+<circle id="vDot" r="6" fill="#ffe6bb"/><circle id="eDot" r="9" fill="#74ceff"/>
+<text id="angleLabel" class="orbital-text" text-anchor="middle"></text>
+</svg>
+<div class="legend"><span><b class="swatch sun">●</b> 太阳</span><span><b class="swatch earth">●</b> 地球</span><span><b class="swatch venus">●</b> 金星</span><span>实线看太阳 · 虚线看金星</span></div>
+</section>
+<section class="panel">
+<div class="head"><h2>地面看到的天空</h2><small>以太阳中心过地平线为准</small></div>
+<div class="skies" id="skies"></div>
+<p class="explain" id="explain"></p>
+</section>
+</div>
+<section class="controls" aria-label="播放控制">
+<div class="row"><button id="play">播放</button><button id="step">单步 +1 天</button><button data-rate=".25" aria-pressed="false">慢速 ¼×</button><button data-rate="1" aria-pressed="true">正常 1×</button><button data-rate="4" aria-pressed="false">快速 4×</button><input id="timeline" type="range" min="0" step="any" aria-label="模拟时间"><output id="day"></output></div>
+<div class="row" id="events" aria-label="跳到关键位置"></div>
+</section>
+<p class="foot">圆形共面轨道模型 · 地球 365.25 天 · 金星 224.7 天 · 轨道半径比 0.723。天空示意采用赤道、零倾角，忽略大气折射与暮光。真实可见性还取决于天空亮度与观测条件。</p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const TAU = 2 * Math.PI;
+const RADIUS = 0.723;
+const EARTH_PERIOD = 365.25;
+const VENUS_PERIOD = 224.7;
+const EARTH_RATE = TAU / EARTH_PERIOD;
+const VENUS_RATE = TAU / VENUS_PERIOD;
+const RELATIVE_RATE = VENUS_RATE - EARTH_RATE;
+const TANGENT_PHASE = Math.acos(RADIUS);
+const CYCLE = TAU / RELATIVE_RATE;
+const DAYS_PER_SECOND = 20;
+const degrees = radians => radians * 180 / Math.PI;
+const polar = (r, a) => ({x:r * Math.cos(a), y:r * Math.sin(a)});
+const subtract = (a,b) => ({x:a.x-b.x, y:a.y-b.y});
+const dot = (a,b) => a.x*b.x + a.y*b.y;
+const cross = (a,b) => a.x*b.y - a.y*b.x;
+const dayAtPhase = phase => (phase - TANGENT_PHASE) / RELATIVE_RATE;
+const events = [
+  [TANGENT_PHASE,'最大西大距'],
+  [Math.PI,'上合'],
+  [TAU - TANGENT_PHASE,'最大东大距'],
+  [TAU,'下合']
+];
+function model(day) {
+  const earthAngle = EARTH_RATE * day;
+  const venusAngle = TANGENT_PHASE + VENUS_RATE * day;
+  const earth = polar(1,earthAngle);
+  const venus = polar(RADIUS,venusAngle);
+  const toSun = {x:-earth.x,y:-earth.y};
+  const toVenus = subtract(venus,earth);
+  const separation = Math.atan2(cross(toSun,toVenus),dot(toSun,toVenus));
+  const aligned = Math.abs(separation) < 1e-9;
+  // At alignment, a sightline shorter than the Earth–Sun distance is inferior.
+  const conjunction = aligned ? (Math.hypot(toVenus.x,toVenus.y) < 1 ? '下合' : '上合') : '';
+  const tangent = !aligned && Math.abs(dot(venus,toVenus)) < 1e-9;
+  return {earth,venus,toSun,toVenus,separation,conjunction,tangent,
+    dawn: -degrees(separation), dusk: degrees(separation)};
+}
+const skyViews = [
+  {name:'日出', side:'东方', fill:'#45566b', ground:'#24364a'},
+  {name:'日落', side:'西方', fill:'#594458', ground:'#302a3e'}
+].map(({name,side,fill,ground}) => {
+  const view = document.createElement('div');
+  view.innerHTML = '<h3>'+name+' · '+side+'</h3>'+
+    '<svg class="sky" viewBox="0 0 180 230" role="img">'+
+    '<rect width="180" height="115" fill="'+fill+'"/>'+
+    '<rect y="115" width="180" height="115" fill="'+ground+'"/>'+
+    '<path d="M0 115H180" stroke="#b8a396" stroke-width="1.5"/>'+
+    '<path d="M74 23V207" stroke="#d8d8e7" opacity=".38" stroke-dasharray="3 4"/>'+
+    '<circle cx="74" cy="115" r="10" fill="#ffc867"/>'+
+    '<text x="90" y="110" fill="#ffdfad" font-size="13">太阳</text>'+
+    '<text x="170" y="132" text-anchor="end" fill="#d8dce7" font-size="12">地平线</text>'+
+    '<line class="alt" x1="47" x2="47" y1="115" stroke="#ffe6bb" stroke-width="1.5"/>'+
+    '<g class="planet"><path d="M49 0H68" stroke="#ffe6bb"/>'+
+    '<circle cx="74" r="5" fill="#fff0ce" stroke="#172232" stroke-width="1"/>'+
+    '<text x="39" y="4" text-anchor="end" fill="#fff0ce" font-size="12">金星</text></g></svg><p></p>';
+  $('skies').append(view);
+  return {svg:view.querySelector('svg'), planet:view.querySelector('.planet'),
+    line:view.querySelector('.alt'), readout:view.querySelector('p'), name, side};
+});
+function drawSky(view, altitude, conjunction) {
+  const y = conjunction ? 115 : 115 - altitude * 1.85;
+  view.planet.setAttribute('transform','translate(0 '+y+')');
+  view.planet.setAttribute('opacity', altitude < 0 && !conjunction ? '.64' : '1');
+  view.line.setAttribute('y2',y);
+  const where = conjunction ? '与太阳同方向' :
+    '地平线'+(altitude > 0 ? '上 ' : '下 ')+Math.abs(altitude).toFixed(1)+'°';
+  view.readout.textContent = where;
+  view.svg.setAttribute('aria-label',view.name+'时看向'+view.side+'，金星'+where);
+}
+const point = p => ({x:220+136*p.x, y:175-136*p.y});
+function attributes(id, values) {
+  for (const [key,value] of Object.entries(values)) $(id).setAttribute(key,value);
+}
+function draw(day) {
+  const m = model(day);
+  const e = point(m.earth);
+  const v = point(m.venus);
+  attributes('sunRay',{x1:e.x,y1:e.y});
+  attributes('venusRay',{x1:e.x,y1:e.y,x2:v.x,y2:v.y});
+  attributes('eDot',{cx:e.x,cy:e.y});
+  attributes('vDot',{cx:v.x,cy:v.y});
+  const direction = Math.atan2(m.toSun.y,m.toSun.x);
+  const aroundEarth = (r,a) => ({x:e.x+r*Math.cos(a),y:e.y-r*Math.sin(a)});
+  const start = aroundEarth(35,direction);
+  const end = aroundEarth(35,direction+m.separation);
+  const label = aroundEarth(58,direction+m.separation/2);
+  $('angle').setAttribute('d',m.conjunction ? '' :
+    'M'+start.x+' '+start.y+' A35 35 0 0 '+(m.separation < 0 ? 1 : 0)+' '+end.x+' '+end.y);
+  attributes('angleLabel',{x:label.x,y:label.y+5});
+  const angleText = (m.conjunction ? 0 : Math.abs(degrees(m.separation))).toFixed(1)+'°';
+  $('angleLabel').textContent = angleText;
+  drawSky(skyViews[0],m.dawn,m.conjunction);
+  drawSky(skyViews[1],m.dusk,m.conjunction);
+  const west = m.separation < 0;
+  $('state').textContent = m.conjunction ? m.conjunction+' · 距角 '+angleText :
+    (west ? '启明星 · 西距 ' : '长庚星 · 东距 ')+angleText+
+    (m.tangent ? ' · 最大距角' : '');
+  $('explain').textContent = m.conjunction ?
+    (m.conjunction === '下合' ? '金星在地球与太阳之间。' : '太阳在地球与金星之间。')+' 此时从地球看去，两者方向重合。' :
+    west ? '金星在太阳以西，先于太阳从东方升起。日出时它已在地平线上方，因此称为启明星。' :
+    '金星在太阳以东，晚于太阳落到西方地平线下。日落时它仍在地平线上方，因此称为长庚星。';
+  $('timeline').value = day;
+  $('day').textContent = day.toFixed(1)+' 天';
+  return m;
+}
+let day = 0;
+let rate = 1;
+let running = false;
+let previousFrame = null;
+let frame = 0;
+function pause() {
+  running = false;
+  previousFrame = null;
+  cancelAnimationFrame(frame);
+  $('play').textContent = day >= CYCLE ? '重播' : '播放';
+}
+function seek(nextDay) {
+  day = Math.min(CYCLE,Math.max(0,nextDay));
+  return draw(day);
+}
+function tick(now) {
+  if (!running) return;
+  if (previousFrame !== null) seek(day + Math.min(now-previousFrame,100) * rate * DAYS_PER_SECOND / 1000);
+  previousFrame = now;
+  if (day >= CYCLE) pause();
+  else frame = requestAnimationFrame(tick);
+}
+$('play').onclick = () => {
+  if (running) return pause();
+  if (day >= CYCLE) seek(0);
+  running = true;
+  $('play').textContent = '暂停';
+  frame = requestAnimationFrame(tick);
+};
+$('step').onclick = () => { pause(); seek(day+1); pause(); };
+$('timeline').max = CYCLE;
+$('timeline').oninput = event => { seek(Number(event.target.value)); pause(); };
+const speedButtons = [...document.querySelectorAll('[data-rate]')];
+for (const button of speedButtons) button.onclick = () => {
+  rate = Number(button.dataset.rate);
+  for (const choice of speedButtons) choice.setAttribute('aria-pressed',choice === button);
+};
+for (const [phase,name] of events) {
+  const button = document.createElement('button');
+  button.textContent = name;
+  button.onclick = () => { seek(dayAtPhase(phase)); pause(); };
+  $('events').append(button);
+}
+window.getDuration = () => CYCLE / DAYS_PER_SECOND;
+window.renderAtTime = seconds => {
+  if (!Number.isFinite(seconds)) throw new TypeError('时间必须是有限秒数');
+  document.documentElement.classList.add('capture');
+  const state = seek(Math.min(seconds, window.getDuration()) * DAYS_PER_SECOND);
+  pause();
+  return state;
+};
+seek(0);
+</script>
+</html>
